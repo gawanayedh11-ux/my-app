@@ -19,11 +19,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract project zip if present
+      - name: Extract TaybaAbsence.zip
         run: |
-          if [ -f "TaybaAbsence.zip" ]; then
-            unzip -o TaybaAbsence.zip -d extracted_project
+          mkdir -p extracted_project
+          unzip -o TaybaAbsence.zip -d extracted_project
+          if [ -d "extracted_project/TaybaAbsence" ] && [ -f "extracted_project/TaybaAbsence/build.gradle.kts" ]; then
+            PROJECT_DIR="extracted_project/TaybaAbsence"
+          else
+            PROJECT_DIR="extracted_project"
           fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          ls -la "$PROJECT_DIR"
 
       - name: Setup Android SDK manually
         run: |
@@ -39,16 +45,17 @@ jobs:
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
           echo "$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
 
-      - name: Build Debug APK
+      - name: Ensure Gradle Wrapper & Build Debug APK
         run: |
-          GRADLEW_PATH=$(find . -maxdepth 4 -name "gradlew" | head -n 1)
-          if [ -z "$GRADLEW_PATH" ]; then
-            echo "لم يتم العثور على gradlew داخل المستودع أو الملف المضغوط"
-            exit 1
-          fi
-          PROJECT_DIR=$(dirname "$GRADLEW_PATH")
           cd "$PROJECT_DIR"
           echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+          if [ ! -f "gradlew" ]; then
+            echo "gradlew missing, installing gradle to generate wrapper..."
+            sudo apt-get update -qq && sudo apt-get install -y -qq gradle
+            gradle wrapper --gradle-version 8.7 --distribution-type bin
+          fi
+
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
