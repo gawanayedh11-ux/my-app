@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -17,9 +18,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+          cache: gradle
 
       - name: Extract project zip if present
         run: |
@@ -28,15 +27,32 @@ jobs:
             ls -la extracted_project
           fi
 
+      - name: Setup Android SDK manually
+        run: |
+          export ANDROID_HOME=$HOME/android-sdk
+          export ANDROID_SDK_ROOT=$ANDROID_HOME
+          mkdir -p $ANDROID_HOME/cmdline-tools
+          curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
+          unzip -q cmdline-tools.zip -d $ANDROID_HOME/cmdline-tools
+          mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
+
       - name: Build Debug APK
         run: |
-          if [ -f "gradlew" ]; then
+          PROJECT_DIR="."
+          if [ ! -f "gradlew" ] && [ -f "extracted_project/gradlew" ]; then
+            PROJECT_DIR="extracted_project"
+          fi
+
+          if [ -f "$PROJECT_DIR/gradlew" ]; then
+            cd "$PROJECT_DIR"
+            echo "sdk.dir=$ANDROID_HOME" > local.properties
             chmod +x gradlew
-            ./gradlew assembleDebug
-          elif [ -f "extracted_project/gradlew" ]; then
-            cd extracted_project
-            chmod +x gradlew
-            ./gradlew assembleDebug
+            ./gradlew assembleDebug --stacktrace
           else
             echo "لم يتم العثور على gradlew داخل المستودع أو ملف TaybaAbsence.zip"
             exit 1
